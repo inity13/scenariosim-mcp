@@ -10,7 +10,7 @@ id = "32fc9280416c4f10beafcf96eb3350a5"
 
 [vars]
 SCENARIOSIM_BASE_URL = "https://scenariosim-mcp.pages.dev"
-PRICE_STARTER = "price_1U3DShI051HaG0hD9GbNFSJP"
+PRICE_STARTER = "price_1UqvDqI051HaG0hDeglC6Mbe"
 PRICE_PRO = "price_1U3DSwI051HaG0hDL1e6HCf9"
 FREE_DAILY = "20"
 STARTER_DAILY = "5000"
