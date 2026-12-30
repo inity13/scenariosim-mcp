@@ -209,7 +209,7 @@ function sse(obj, extra = {}) {
   });
 }
 function json(obj, status = 200) { return new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json", ...CORS } }); }
-function redirect(url) { return new Response(null, { status: 302, headers: { Location: url, ...CORS } }); }
+function redirect(url, status = 302) { return new Response(null, { status, headers: { Location: url, ...CORS } }); }
 function html(body, status = 200) { return new Response(body, { status, headers: { "Content-Type": "text/html; charset=utf-8", ...CORS } }); }
 
 function successPage(key, plan, reused) {
@@ -258,8 +258,22 @@ export default {
     if (path === "/checkout") {
       const plan = (url.searchParams.get("plan") || "starter").toLowerCase();
       if (plan !== "starter" && plan !== "pro") return html("<p>Unknown plan. <a href='/#pricing'>See pricing</a>.</p>", 400);
-      try { return redirect(await B.createCheckout(env, plan)); }
-      catch (e) { return html(`<p>Checkout error: ${e.message}. <a href="/#pricing">Back</a></p>`, 500); }
+      // A Stripe Checkout Session is created ONLY on an explicit form POST.
+      // GET/HEAD (link crawlers, prefetch, preview bots) get a noindex page with
+      // a button, so automated visits no longer create unpaid sessions.
+      const noIndex = { "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store" };
+      if (request.method === "POST") {
+        try {
+          const res = redirect(await B.createCheckout(env, plan), 303);
+          for (const [k, v] of Object.entries(noIndex)) res.headers.set(k, v);
+          return res;
+        }
+        catch (e) { return html(`<p>Checkout error: ${e.message}. <a href="/#pricing">Back</a></p>`, 500); }
+      }
+      if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD, POST", ...noIndex } });
+      const label = plan === "pro" ? "Pro" : "Starter";
+      const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Continue to checkout | ScenarioSim</title><style>body{font-family:system-ui,sans-serif;background:#0b1220;color:#e2e8f0;display:grid;place-items:center;min-height:100vh;margin:0}main{max-width:30rem;padding:2rem;text-align:center}button{font:inherit;font-weight:600;padding:.8rem 1.4rem;border-radius:.6rem;border:0;background:#38bdf8;color:#0b1220;cursor:pointer}a{color:#38bdf8}</style></head><body><main><h1>Continue to secure checkout</h1><p>ScenarioSim ${label} plan. Payment is completed on Stripe, and nothing is charged until you confirm there.</p><form method="post" action="/checkout?plan=${plan}"><button type="submit">Continue to checkout</button></form><p><a href="/#pricing" rel="nofollow">Back to pricing</a></p></main></body></html>`;
+      return new Response(request.method === "HEAD" ? null : page, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", ...noIndex } });
     }
     if (path === "/success") {
       const sid = url.searchParams.get("session_id");
